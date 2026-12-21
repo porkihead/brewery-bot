@@ -586,16 +586,16 @@ async def admin_orders(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     # Show last 20 orders, newest first
     recent = orders[-20:][::-1]
-    lines = ["📦 *Останні замовлення:*\n"]
+    lines = ["📦 Останні замовлення:\n"]
     for o in recent:
         username = o.get('Username', '?')
         user_display = f"@{username}" if not username.isdigit() else f"ID:{username}"
         lines.append(
-            f"• `{o.get('Order ID', '?')}` — {o.get('Item', '?')} x{o.get('Qty', '?')} пл.\n"
+            f"• {o.get('Order ID', '?')} — {o.get('Item', '?')} x{o.get('Qty', '?')} пл.\n"
             f"  Від: {o.get('User', '?')} ({user_display})\n"
-            f"  {o.get('Date', '?')} — _{o.get('Status', '?')}_"
+            f"  {o.get('Date', '?')} — {o.get('Status', '?')}"
         )
-    await update.message.reply_text("\n".join(lines), parse_mode="Markdown")
+    await update.message.reply_text("\n".join(lines))
 
 
 async def admin_allstock(update: Update, context: ContextTypes.DEFAULT_TYPE):
