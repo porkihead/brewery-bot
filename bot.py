@@ -14,6 +14,7 @@ from datetime import datetime
 
 from dotenv import load_dotenv
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, ChatJoinRequest
+from telegram.error import BadRequest, NetworkError
 from telegram.ext import (
     Application,
     CommandHandler,
@@ -49,6 +50,10 @@ def is_admin(user_id: int) -> bool:
     return user_id in ADMIN_IDS
 
 
+def esc(value) -> str:
+    return html.escape(str(value))
+
+
 # --- Main menu (posted in group, URL buttons open bot DM) ---
 
 def build_main_menu(bot_username: str):
@@ -76,9 +81,9 @@ async def post_menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
     bot_info = await context.bot.get_me()
     msg = await context.bot.send_message(
         chat_id=update.effective_chat.id,
-        text="🍺 *Lake62 Brewing*\n\nОберіть дію:",
+        text="🍺 <b>Lake62 Brewing</b>\n\nОберіть дію:",
         reply_markup=build_main_menu(bot_info.username),
-        parse_mode="Markdown",
+        parse_mode="HTML",
     )
     try:
         await msg.pin(disable_notification=True)
@@ -97,21 +102,21 @@ async def handle_menu_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE
     if data == "menu_stock":
         text, _ = build_stock_content()
         buttons = [[InlineKeyboardButton("⬅️ Меню", callback_data="back_to_menu")]]
-        await query.edit_message_text(text, reply_markup=InlineKeyboardMarkup(buttons), parse_mode="Markdown")
+        await query.edit_message_text(text, reply_markup=InlineKeyboardMarkup(buttons), parse_mode="HTML")
     elif data == "menu_order":
         text, markup = build_order_content_for_user(user_id, context)
-        await query.edit_message_text(text, reply_markup=markup, parse_mode="Markdown")
+        await query.edit_message_text(text, reply_markup=markup, parse_mode="HTML")
     elif data == "menu_myorders":
         text, markup = build_myorders_content_for_user(query.from_user)
-        await query.edit_message_text(text, reply_markup=markup, parse_mode="Markdown")
+        await query.edit_message_text(text, reply_markup=markup, parse_mode="HTML")
     elif data == "back_to_menu":
         context.bot_data.pop(f"cart_{user_id}", None)
         context.bot_data.pop(f"stock_{user_id}", None)
         context.bot_data.pop(f"selected_{user_id}", None)
         await query.edit_message_text(
-            "🍺 *Lake62 Brewing*\n\nОберіть дію:",
+            "🍺 <b>Lake62 Brewing</b>\n\nОберіть дію:",
             reply_markup=build_dm_menu(),
-            parse_mode="Markdown",
+            parse_mode="HTML",
         )
     elif data.startswith("pick_"):
         await handle_pick_item(query, context)
@@ -119,7 +124,7 @@ async def handle_menu_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE
         await handle_pick_qty(query, context)
     elif data == "add_more":
         text, markup = build_order_content_for_user(user_id, context)
-        await query.edit_message_text(text, reply_markup=markup, parse_mode="Markdown")
+        await query.edit_message_text(text, reply_markup=markup, parse_mode="HTML")
     elif data == "confirm_yes":
         await handle_confirm_order(query, context)
     elif data == "cancel_order":
@@ -127,9 +132,9 @@ async def handle_menu_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE
         context.bot_data.pop(f"stock_{user_id}", None)
         context.bot_data.pop(f"selected_{user_id}", None)
         await query.edit_message_text(
-            "❌ Замовлення скасовано.\n\n🍺 *Lake62 Brewing*\n\nОберіть дію:",
+            "❌ Замовлення скасовано.\n\n🍺 <b>Lake62 Brewing</b>\n\nОберіть дію:",
             reply_markup=build_dm_menu(),
-            parse_mode="Markdown",
+            parse_mode="HTML",
         )
 
 
@@ -155,11 +160,11 @@ async def handle_pick_item(query, context):
     ]
 
     await query.edit_message_text(
-        f"Обрано: *{items[idx]['Name']}*\n"
-        f"Ціна: {items[idx]['Price']} грн/пл. (0.33л)\n\n"
+        f"Обрано: <b>{esc(items[idx]['Name'])}</b>\n"
+        f"Ціна: {esc(items[idx]['Price'])} грн/пл. (0.33л)\n\n"
         f"Скільки пляшок?",
         reply_markup=InlineKeyboardMarkup(buttons),
-        parse_mode="Markdown",
+        parse_mode="HTML",
     )
 
 
@@ -187,18 +192,18 @@ async def handle_pick_qty(query, context):
 async def show_cart(query, context, user_id):
     cart = context.bot_data.get(f"cart_{user_id}", [])
 
-    lines = ["🛒 *Ваш кошик:*\n"]
+    lines = ["🛒 <b>Ваш кошик:</b>\n"]
     grand_total = 0
     for i, entry in enumerate(cart, 1):
         try:
             item_total = float(entry["price"]) * entry["qty"]
             grand_total += item_total
-            lines.append(f"{i}. {entry['name']} — {entry['qty']} пл. × {entry['price']} грн = {item_total:.0f} грн")
+            lines.append(f"{i}. {esc(entry['name'])} — {entry['qty']} пл. × {esc(entry['price'])} грн = {item_total:.0f} грн")
         except (ValueError, TypeError):
-            lines.append(f"{i}. {entry['name']} — {entry['qty']} пл. × {entry['price']} грн")
+            lines.append(f"{i}. {esc(entry['name'])} — {entry['qty']} пл. × {esc(entry['price'])} грн")
 
     if grand_total > 0:
-        lines.append(f"\n*Разом: {grand_total:.0f} грн*")
+        lines.append(f"\n<b>Разом: {grand_total:.0f} грн</b>")
 
     buttons = [
         [InlineKeyboardButton("➕ Додати ще", callback_data="add_more")],
@@ -209,7 +214,7 @@ async def show_cart(query, context, user_id):
     await query.edit_message_text(
         "\n".join(lines),
         reply_markup=InlineKeyboardMarkup(buttons),
-        parse_mode="Markdown",
+        parse_mode="HTML",
     )
 
 
@@ -249,24 +254,23 @@ async def handle_confirm_order(query, context):
     context.bot_data.pop(f"selected_{user_id}", None)
 
     total_text = f"\nРазом: {grand_total:.0f} грн" if grand_total > 0 else ""
-    items_text = "\n".join(order_lines)
+    items_text = esc("\n".join(order_lines))
 
     await query.edit_message_text(
-        f"✅ *Замовлення прийнято!*\n\n"
-        f"Номер: `{order_id}`\n\n"
+        f"✅ <b>Замовлення прийнято!</b>\n\n"
+        f"Номер: <code>{order_id}</code>\n\n"
         f"{items_text}\n"
         f"{total_text}\n\n"
         f"Пивовар зв'яжеться з вами щодо отримання.\n\n"
-        f"🍺 *Lake62 Brewing*",
+        f"🍺 <b>Lake62 Brewing</b>",
         reply_markup=build_dm_menu(),
-        parse_mode="Markdown",
+        parse_mode="HTML",
     )
 
     # Notify admins
-    admin_lines = html.escape("\n".join(order_lines))
-    user_link = f'<a href="tg://user?id={user.id}">{html.escape(fullname)}</a>'
+    user_link = f'<a href="tg://user?id={user.id}">{esc(fullname)}</a>'
     if user.username:
-        user_link += f" (@{html.escape(user.username)})"
+        user_link += f" (@{esc(user.username)})"
     for admin_id in ADMIN_IDS:
         try:
             await context.bot.send_message(
@@ -274,7 +278,7 @@ async def handle_confirm_order(query, context):
                 f"🆕 <b>Нове замовлення!</b>\n"
                 f"Від: {user_link}\n"
                 f"Номер: <code>{order_id}</code>\n\n"
-                f"{admin_lines}\n{html.escape(total_text)}",
+                f"{items_text}\n{total_text}",
                 parse_mode="HTML",
             )
         except Exception:
@@ -287,22 +291,6 @@ async def handle_confirm_order(query, context):
                 )
             except Exception:
                 logging.exception("Plain-text fallback also failed for admin %s", admin_id)
-
-
-async def show_my_orders(query, context):
-    username = query.from_user.username or str(query.from_user.id)
-    orders = db.get_orders_by_user(username)
-
-    if not orders:
-        text = "У вас ще немає замовлень. Натисніть 🛒 щоб зробити перше!"
-    else:
-        lines = ["📋 *Ваші замовлення:*\n"]
-        for o in orders[-10:]:
-            lines.append(f"• {o['Item']} x{o['Qty']} пл. — _{o['Status']}_ ({o['Date']})")
-        text = "\n".join(lines)
-
-    buttons = [[InlineKeyboardButton("⬅️ Назад", callback_data="back_to_menu")]]
-    await query.edit_message_text(text, reply_markup=InlineKeyboardMarkup(buttons), parse_mode="Markdown")
 
 
 # --- Join request approval ---
@@ -323,8 +311,8 @@ async def handle_join_request(update: Update, context: ContextTypes.DEFAULT_TYPE
             await context.bot.send_message(
                 admin_id,
                 f"🚪 <b>Запит на вступ</b>\n"
-                f'Користувач: <a href="tg://user?id={user.id}">{html.escape(user.full_name)}</a> '
-                f"(@{html.escape(user.username or 'без username')})\n"
+                f'Користувач: <a href="tg://user?id={user.id}">{esc(user.full_name)}</a> '
+                f"(@{esc(user.username or 'без username')})\n"
                 f"ID: <code>{user.id}</code>",
                 reply_markup=InlineKeyboardMarkup(buttons),
                 parse_mode="HTML",
@@ -371,8 +359,8 @@ async def handle_new_member(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
         msg = await context.bot.send_message(
             chat_id,
-            f"🍺 Вітаємо, *{user.full_name}*! Натисніть на закріплене повідомлення вище ☝️",
-            parse_mode="Markdown",
+            f"🍺 Вітаємо, <b>{esc(user.full_name)}</b>! Натисніть на закріплене повідомлення вище ☝️",
+            parse_mode="HTML",
             disable_notification=True,
         )
         # Auto-delete welcome after 30 seconds to keep group clean
@@ -397,35 +385,35 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if action == "stock":
             text, markup = build_stock_content()
             markup_with_menu = add_back_button(markup)
-            await update.message.reply_text(text, reply_markup=markup_with_menu, parse_mode="Markdown")
+            await update.message.reply_text(text, reply_markup=markup_with_menu, parse_mode="HTML")
             return
         elif action == "order":
             text, markup = build_order_content_for_user(update.effective_user.id, context)
-            await update.message.reply_text(text, reply_markup=markup, parse_mode="Markdown")
+            await update.message.reply_text(text, reply_markup=markup, parse_mode="HTML")
             return
         elif action == "myorders":
             text, markup = build_myorders_content_for_user(update.effective_user)
-            await update.message.reply_text(text, reply_markup=markup, parse_mode="Markdown")
+            await update.message.reply_text(text, reply_markup=markup, parse_mode="HTML")
             return
 
     if is_admin(update.effective_user.id):
         await update.message.reply_text(
-            "🍺 *Панель адміністратора*\n\n"
+            "🍺 <b>Панель адміністратора</b>\n\n"
             "Команди:\n"
             "/menu — Опублікувати меню в групі\n"
             "/addstock — Додати нове пиво\n"
-            "/editqty <кількість> <назва> — Змінити залишок\n"
-            "/remove <назва> — Видалити пиво\n"
+            "/editqty &lt;кількість&gt; &lt;назва&gt; — Змінити залишок\n"
+            "/remove &lt;назва&gt; — Видалити пиво\n"
             "/allstock — Переглянути всі позиції\n"
             "/orders — Переглянути замовлення\n"
             "/backup — Завантажити бекап бази даних\n",
-            parse_mode="Markdown",
+            parse_mode="HTML",
         )
     else:
         await update.message.reply_text(
-            "🍺 *Lake62 Brewing*\n\nОберіть дію:",
+            "🍺 <b>Lake62 Brewing</b>\n\nОберіть дію:",
             reply_markup=build_dm_menu(),
-            parse_mode="Markdown",
+            parse_mode="HTML",
         )
 
 
@@ -441,13 +429,13 @@ def build_stock_content():
     if not items:
         text = "Наразі нічого немає в наявності. Перевірте пізніше!"
     else:
-        lines = ["🍺 *Наявне пиво:*\n"]
+        lines = ["🍺 <b>Наявне пиво:</b>\n"]
         for i, item in enumerate(items, 1):
             lines.append(
-                f"{i}. *{item['Name']}* — {item['Style']}\n"
-                f"   ABV: {item.get('ABV', '?')}% | IBU: {item.get('IBU', '?')}\n"
-                f"   Залишок: {item.get('Bottles', '?')} пл. (0.33л)\n"
-                f"   Ціна: {item['Price']} грн/пл."
+                f"{i}. <b>{esc(item['Name'])}</b> — {esc(item['Style'])}\n"
+                f"   ABV: {esc(item.get('ABV', '?'))}% | IBU: {esc(item.get('IBU', '?'))}\n"
+                f"   Залишок: {esc(item.get('Bottles', '?'))} пл. (0.33л)\n"
+                f"   Ціна: {esc(item['Price'])} грн/пл."
             )
         text = "\n".join(lines)
     return text, InlineKeyboardMarkup([])
@@ -461,12 +449,12 @@ def build_order_content_for_user(user_id, context):
 
     context.bot_data[f"stock_{user_id}"] = items
 
-    lines = ["🛒 *Оберіть пиво:*\n"]
+    lines = ["🛒 <b>Оберіть пиво:</b>\n"]
     buttons = []
     for i, item in enumerate(items):
         lines.append(
-            f"*{i+1}. {item['Name']}* — {item['Style']}\n"
-            f"    ABV: {item.get('ABV', '?')}% | IBU: {item.get('IBU', '?')} | {item['Price']} грн/пл."
+            f"<b>{i+1}. {esc(item['Name'])}</b> — {esc(item['Style'])}\n"
+            f"    ABV: {esc(item.get('ABV', '?'))}% | IBU: {esc(item.get('IBU', '?'))} | {esc(item['Price'])} грн/пл."
         )
         buttons.append([InlineKeyboardButton(f"{i+1}. {item['Name']}", callback_data=f"pick_{i}")])
     buttons.append([InlineKeyboardButton("❌ Скасувати", callback_data="cancel_order")])
@@ -480,9 +468,9 @@ def build_myorders_content_for_user(user):
     if not orders:
         text = "У вас ще немає замовлень. Натисніть 🛒 щоб зробити перше!"
     else:
-        lines = ["📋 *Ваші замовлення:*\n"]
+        lines = ["📋 <b>Ваші замовлення:</b>\n"]
         for o in orders[-10:]:
-            lines.append(f"• {o['Item']} x{o['Qty']} пл. — _{o['Status']}_ ({o['Date']})")
+            lines.append(f"• {esc(o['Item'])} x{esc(o['Qty'])} пл. — <i>{esc(o['Status'])}</i> ({esc(o['Date'])})")
         text = "\n".join(lines)
     buttons = [[InlineKeyboardButton("⬅️ Меню", callback_data="back_to_menu")]]
     return text, InlineKeyboardMarkup(buttons)
@@ -540,10 +528,10 @@ async def admin_add_price(update: Update, context: ContextTypes.DEFAULT_TYPE):
     db.add_stock_item(name, style, abv, ibu, bottles, price)
     await update.message.reply_text(
         f"✅ Додано:\n"
-        f"*{name}* ({style})\n"
-        f"ABV: {abv}% | IBU: {ibu}\n"
-        f"Кількість: {bottles} пл. | Ціна: {price} грн/пл.",
-        parse_mode="Markdown",
+        f"<b>{esc(name)}</b> ({esc(style)})\n"
+        f"ABV: {esc(abv)}% | IBU: {esc(ibu)}\n"
+        f"Кількість: {esc(bottles)} пл. | Ціна: {esc(price)} грн/пл.",
+        parse_mode="HTML",
     )
     return ConversationHandler.END
 
@@ -559,7 +547,7 @@ async def admin_remove(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     name = " ".join(args)
     if db.remove_stock_item(name):
-        await update.message.reply_text(f"✅ *{name}* видалено з наявності.", parse_mode="Markdown")
+        await update.message.reply_text(f"✅ <b>{esc(name)}</b> видалено з наявності.", parse_mode="HTML")
     else:
         await update.message.reply_text(f"❌ '{name}' не знайдено.")
 
@@ -580,7 +568,7 @@ async def admin_editqty(update: Update, context: ContextTypes.DEFAULT_TYPE):
     name = " ".join(args[1:])
 
     if db.update_stock_qty(name, new_qty):
-        await update.message.reply_text(f"✅ *{name}* — залишок оновлено: {new_qty} пл.", parse_mode="Markdown")
+        await update.message.reply_text(f"✅ <b>{esc(name)}</b> — залишок оновлено: {esc(new_qty)} пл.", parse_mode="HTML")
     else:
         await update.message.reply_text(f"❌ '{name}' не знайдено.")
 
@@ -617,15 +605,15 @@ async def admin_allstock(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text("Склад порожній.")
         return
 
-    lines = ["📦 *Весь склад:*\n"]
+    lines = ["📦 <b>Весь склад:</b>\n"]
     for item in items:
         status = "✅" if str(item.get("Available", "")).lower() in ("yes", "1", "true", "+") else "❌"
         lines.append(
-            f"{status} *{item['Name']}* ({item['Style']})\n"
-            f"   ABV: {item.get('ABV', '?')}% | IBU: {item.get('IBU', '?')}\n"
-            f"   Пляшок: {item.get('Bottles', '?')} | Ціна: {item['Price']} грн"
+            f"{status} <b>{esc(item['Name'])}</b> ({esc(item['Style'])})\n"
+            f"   ABV: {esc(item.get('ABV', '?'))}% | IBU: {esc(item.get('IBU', '?'))}\n"
+            f"   Пляшок: {esc(item.get('Bottles', '?'))} | Ціна: {esc(item['Price'])} грн"
         )
-    await update.message.reply_text("\n".join(lines), parse_mode="Markdown")
+    await update.message.reply_text("\n".join(lines), parse_mode="HTML")
 
 
 async def cancel(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -650,8 +638,21 @@ async def admin_backup(update: Update, context: ContextTypes.DEFAULT_TYPE):
     )
 
 
+async def error_handler(update: object, context: ContextTypes.DEFAULT_TYPE):
+    logging.error("Unhandled error", exc_info=context.error)
+    # BadRequest subclasses NetworkError but signals a real bug, so it must still be reported
+    if isinstance(context.error, NetworkError) and not isinstance(context.error, BadRequest):
+        return
+    for admin_id in ADMIN_IDS:
+        try:
+            await context.bot.send_message(admin_id, f"⚠️ Помилка в боті: {context.error}")
+        except Exception:
+            pass
+
+
 def main():
     app = Application.builder().token(TOKEN).build()
+    app.add_error_handler(error_handler)
 
     add_conv = ConversationHandler(
         entry_points=[CommandHandler("addstock", admin_add_start)],
