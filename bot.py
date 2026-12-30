@@ -6,6 +6,8 @@ Admin commands work in private chat with the bot.
 Language: Ukrainian
 """
 
+import html
+import logging
 import os
 import uuid
 from datetime import datetime
@@ -261,23 +263,30 @@ async def handle_confirm_order(query, context):
     )
 
     # Notify admins
-    admin_lines = "\n".join(order_lines)
+    admin_lines = html.escape("\n".join(order_lines))
+    user_link = f'<a href="tg://user?id={user.id}">{html.escape(fullname)}</a>'
     if user.username:
-        user_link = f"@{user.username}"
-    else:
-        user_link = f"[{fullname}](tg://user?id={user.id})"
+        user_link += f" (@{html.escape(user.username)})"
     for admin_id in ADMIN_IDS:
         try:
             await context.bot.send_message(
                 admin_id,
-                f"🆕 *Нове замовлення!*\n"
+                f"🆕 <b>Нове замовлення!</b>\n"
                 f"Від: {user_link}\n"
-                f"Номер: `{order_id}`\n\n"
-                f"{admin_lines}\n{total_text}",
-                parse_mode="Markdown",
+                f"Номер: <code>{order_id}</code>\n\n"
+                f"{admin_lines}\n{html.escape(total_text)}",
+                parse_mode="HTML",
             )
         except Exception:
-            pass
+            logging.exception("Failed to notify admin %s about order %s", admin_id, order_id)
+            try:
+                await context.bot.send_message(
+                    admin_id,
+                    f"🆕 Нове замовлення {order_id} від {fullname} "
+                    f"(@{user.username or user.id})\n\n{chr(10).join(order_lines)}\n{total_text}",
+                )
+            except Exception:
+                logging.exception("Plain-text fallback also failed for admin %s", admin_id)
 
 
 async def show_my_orders(query, context):
@@ -313,14 +322,15 @@ async def handle_join_request(update: Update, context: ContextTypes.DEFAULT_TYPE
         try:
             await context.bot.send_message(
                 admin_id,
-                f"🚪 *Запит на вступ*\n"
-                f"Користувач: {user.full_name} (@{user.username or 'без username'})\n"
-                f"ID: `{user.id}`",
+                f"🚪 <b>Запит на вступ</b>\n"
+                f'Користувач: <a href="tg://user?id={user.id}">{html.escape(user.full_name)}</a> '
+                f"(@{html.escape(user.username or 'без username')})\n"
+                f"ID: <code>{user.id}</code>",
                 reply_markup=InlineKeyboardMarkup(buttons),
-                parse_mode="Markdown",
+                parse_mode="HTML",
             )
         except Exception:
-            pass
+            logging.exception("Failed to notify admin %s about join request from %s", admin_id, user.id)
 
 
 async def handle_join_decision(update: Update, context: ContextTypes.DEFAULT_TYPE):
